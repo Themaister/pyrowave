@@ -191,8 +191,13 @@ void Encoder::Impl::init_block_meta()
 	meta_buffer = device->create_buffer(info);
 	device->set_name(*meta_buffer, "meta-buffer");
 
-	// Worst case estimate.
-	info.size = aligned_width * aligned_height * 2;
+	// Worst case: wavelet_quant writes a sign byte and up to 14 plane bytes
+	// (BlockStats::errors has room for 15 quant levels) for every 8 coefficients,
+	// after the two counter words. 4:4:4 has 3 coefficients per pixel, 4:2:0 1.5.
+	// 2 bytes per pixel is not enough for 4:4:4 content like fine noise.
+	size_t num_coefficients = size_t(aligned_width) * size_t(aligned_height);
+	num_coefficients = chroma == ChromaSubsampling::Chroma444 ? num_coefficients * 3 : num_coefficients * 3 / 2;
+	info.size = 2 * sizeof(uint32_t) + (num_coefficients + 7) / 8 * 15;
 	payload_data = device->create_buffer(info);
 	device->set_name(*payload_data, "payload-data");
 

@@ -413,6 +413,12 @@ bool create_encode_buffers(pyrowave_encoder encoder)
 	auto *device = encoder->device;
 	const auto &layout = encoder->layout;
 
+	// Worst case, same as the Vulkan encoder's: a sign byte and up to 14 plane
+	// bytes for every 8 coefficients, after the two counter words.
+	size_t num_coefficients = size_t(layout.aligned_width) * size_t(layout.aligned_height);
+	num_coefficients = layout.chroma == ChromaSubsampling::Chroma444 ? num_coefficients * 3 : num_coefficients * 3 / 2;
+	const size_t payload_size = 2 * sizeof(uint32_t) + (num_coefficients + 7) / 8 * 15;
+
 	struct
 	{
 		__strong id<MTLBuffer> *buffer;
@@ -423,10 +429,9 @@ bool create_encode_buffers(pyrowave_encoder encoder)
 		  size_t(layout.block_count_8x8) * sizeof(BlockStatsBlock), "pyrowave-block-stats" },
 		{ &encoder->meta_buffer,
 		  size_t(layout.block_count_8x8) * sizeof(BlockMeta), "pyrowave-block-meta" },
-		// Worst case estimate, same as the Vulkan encoder's. The first two words are
-		// allocation counters and the coefficient payload starts at byte 8.
-		{ &encoder->payload_data,
-		  size_t(layout.aligned_width) * size_t(layout.aligned_height) * 2, "pyrowave-payload" },
+		// The first two words are allocation counters and the coefficient payload
+		// starts at byte 8.
+		{ &encoder->payload_data, payload_size, "pyrowave-payload" },
 		{ &encoder->quant_buffer,
 		  size_t(layout.block_count_32x32) * sizeof(uint32_t), "pyrowave-quant" },
 		{ &encoder->bucket_buffer, bucket_buffer_size(layout), "pyrowave-buckets" },
